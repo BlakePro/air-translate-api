@@ -4,7 +4,7 @@ import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect,
 import OpenAI from 'openai';
 import { Server, Socket } from 'socket.io';
 
-@WebSocketGateway({ cors: true })
+@WebSocketGateway()
 export class RtcGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() io: Server;
 
@@ -85,7 +85,7 @@ export class RtcGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.audioBuffers.delete(socket.id);
 
     // Convert PCM → WAV
-    const wavBuffer = encodeWav(finalBuffer);
+    const wavBuffer = this.encodeWav(finalBuffer);
 
     // ✅ STT
     const transcription: any = await this.elevenLabsClient.speechToText.convert({
@@ -124,7 +124,7 @@ export class RtcGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     console.log('Audio:');
     // 🗜️ Collect ReadableStream → Buffer
-    const audioBuf = await streamToBuffer(audioStream);
+    const audioBuf = await this.streamToBuffer(audioStream);
 
     // 📡 Emit to frontend (base64 encoded)
     socket.to(roomId).emit('tts-audio', {
@@ -133,41 +133,41 @@ export class RtcGateway implements OnGatewayConnection, OnGatewayDisconnect {
       format: 'mp3',
     });
   }
-}
 
-function encodeWav(int16Buffer: Buffer, sampleRate = 16000, numChannels = 1): Buffer {
-  const byteRate = sampleRate * numChannels * 2;
-  const blockAlign = numChannels * 2;
-  const buffer = Buffer.alloc(44 + int16Buffer.length);
+  private encodeWav(int16Buffer: Buffer, sampleRate = 16000, numChannels = 1): Buffer {
+    const byteRate = sampleRate * numChannels * 2;
+    const blockAlign = numChannels * 2;
+    const buffer = Buffer.alloc(44 + int16Buffer.length);
 
-  // "RIFF" chunk descriptor
-  buffer.write('RIFF', 0);
-  buffer.writeUInt32LE(36 + int16Buffer.length, 4);
-  buffer.write('WAVE', 8);
+    // "RIFF" chunk descriptor
+    buffer.write('RIFF', 0);
+    buffer.writeUInt32LE(36 + int16Buffer.length, 4);
+    buffer.write('WAVE', 8);
 
-  // "fmt " sub-chunk
-  buffer.write('fmt ', 12);
-  buffer.writeUInt32LE(16, 16); // PCM
-  buffer.writeUInt16LE(1, 20); // PCM = 1
-  buffer.writeUInt16LE(numChannels, 22);
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(byteRate, 28);
-  buffer.writeUInt16LE(blockAlign, 32);
-  buffer.writeUInt16LE(16, 34); // bits per sample
+    // "fmt " sub-chunk
+    buffer.write('fmt ', 12);
+    buffer.writeUInt32LE(16, 16); // PCM
+    buffer.writeUInt16LE(1, 20); // PCM = 1
+    buffer.writeUInt16LE(numChannels, 22);
+    buffer.writeUInt32LE(sampleRate, 24);
+    buffer.writeUInt32LE(byteRate, 28);
+    buffer.writeUInt16LE(blockAlign, 32);
+    buffer.writeUInt16LE(16, 34); // bits per sample
 
-  // "data" sub-chunk
-  buffer.write('data', 36);
-  buffer.writeUInt32LE(int16Buffer.length, 40);
+    // "data" sub-chunk
+    buffer.write('data', 36);
+    buffer.writeUInt32LE(int16Buffer.length, 40);
 
-  int16Buffer.copy(buffer, 44);
+    int16Buffer.copy(buffer, 44);
 
-  return buffer;
-}
-
-async function streamToBuffer(stream: Readable): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    return buffer;
   }
-  return Buffer.concat(chunks);
+
+  private async streamToBuffer(stream: Readable): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
+  }
 }

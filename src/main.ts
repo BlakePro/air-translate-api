@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { FastifyAdapter, NestFastifyApplication, } from '@nestjs/platform-fastify';
 
 const loadHttpsOptions = () => {
   const keyPath = process.env.SSL_KEY_PATH;
@@ -25,12 +26,33 @@ const loadHttpsOptions = () => {
 
 (async () => {
   const port = Number(process.env.APP_PORT);
-  console.log(port);
-  const httpsOptions = loadHttpsOptions();
-  const app = await NestFactory.create(AppModule, httpsOptions ? { httpsOptions } : {});
+  console.log(process.env)
+
+  const origin = [
+    "'self'",
+    'http://localhost:3000',
+    'https://air-translate-app.vercel.app'
+  ];
+
+  // FASTIFY
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    new FastifyAdapter({
+      bodyLimit: Number(process.env.BODY_LIMIT),
+      trustProxy: true,
+      ...(process?.env?.SSL_KEY_PATH ? { https: loadHttpsOptions() } : {}),
+    }),
+  );
+
+  // CORS
+  app.enableCors({
+    origin: origin,
+    credentials: true,
+    methods: ['GET', 'POST'],
+  });
 
   await app.listen(port, '0.0.0.0', () => {
-    const protocol = httpsOptions ? 'https' : 'http';
-    console.log(`\n🚀 Ready on ${protocol}://0.0.0.0:${port}`);
+    console.log(`\n🚀 Ready on http://0.0.0.0:${port}`);
   });
 })();
+

@@ -1,0 +1,11 @@
+./node_modules
+./dist
+./certificates
+.git
+.github
+./readme
+*.sh
+biome.json
+sonar-project.properties
+pnpm-lock.yaml
+*.md
